@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Auto Web Scraper — Dashboard</title>
+<style>body{font-family:system-ui,sans-serif;max-width:1000px;margin:2rem auto;padding:0 1rem;color:#222}
+h1{margin-bottom:.2rem}.sub{color:#666;margin-bottom:1.5rem}
+.cards{display:flex;gap:1rem;flex-wrap:wrap}.card{border:1px solid #ddd;border-radius:10px;padding:1rem 1.2rem;min-width:150px}
+.card b{font-size:1.6rem;display:block}
+input,select{padding:.5rem;margin:.2rem .2rem .2rem 0}button{padding:.5rem 1rem;cursor:pointer}
+table{width:100%;border-collapse:collapse;margin-top:1rem}th,td{border-bottom:1px solid #eee;padding:.5rem;text-align:left}
+canvas{border:1px solid #ddd;border-radius:8px;margin-top:1rem}</style></head>
+<body>
+<h1>📚 Auto Web Scraper</h1>
+<p class="sub">Books scraped from <code>books.toscrape.com</code> — a site made for scraping practice. Polite, scheduled, stored in SQLite.</p>
+<div class="cards" id="stats"></div>
+<h2>Average price by rating</h2><canvas id="chart" width="900" height="220"></canvas>
+<h2>Books</h2>
+<input id="search" placeholder="Search title / category…">
+<select id="category"><option value="">All categories</option></select>
+<button onclick="loadBooks()">Search</button>
+<table><thead><tr><th>Title</th><th>Category</th><th>Rating</th><th>Price</th><th>Availability</th></tr></thead>
+<tbody id="rows"></tbody></table>
+<p><button onclick="prev()">← Prev</button> <button onclick="next()">Next →</button> <span id="page"></span></p>
+<script>
+let offset=0; const LIMIT=20;
+async function loadStats(){
+  const s=await (await fetch('/stats')).json();
+  document.getElementById('stats').innerHTML=
+    `<div class="card"><b>${s.total_books}</b>books scraped</div>
+     <div class="card"><b>£${s.avg_price}</b>average price</div>
+     <div class="card"><b>${s.total_quotes}</b>quotes</div>
+     <div class="card"><b>${s.by_category.length}</b>categories in top 10</div>`;
+  const sel=document.getElementById('category');
+  s.by_category.forEach(c=>{const o=document.createElement('option');o.value=c.category;o.textContent=`${c.category} (${c.n})`;sel.appendChild(o);});
+  // bar chart on canvas, no library needed
+  const ctx=document.getElementById('chart').getContext('2d'); ctx.clearRect(0,0,900,220);
+  const max=Math.max(...s.by_rating.map(r=>r.avg_price));
+  s.by_rating.forEach((r,i)=>{const h=r.avg_price/max*160, x=60+i*150;
+    ctx.fillStyle='#2563eb'; ctx.fillRect(x,190-h,90,h);
+    ctx.fillStyle='#222'; ctx.font='14px sans-serif';
+    ctx.fillText('★'.repeat(r.rating),x,210); ctx.fillText('£'+r.avg_price,x,180-h);});
+}
+async function loadBooks(){
+  const q=new URLSearchParams({search:document.getElementById('search').value,
+    category:document.getElementById('category').value,limit:LIMIT,offset});
+  const d=await (await fetch('/books?'+q)).json();
+  document.getElementById('rows').innerHTML=d.books.map(b=>
+    `<tr><td><a href="${b.url}" target="_blank" rel="noopener">${b.title}</a></td><td>${b.category}</td><td>${'★'.repeat(b.rating||0)}</td><td>£${b.price}</td><td>${b.availability}</td></tr>`).join('');
+  document.getElementById('page').textContent=`Showing ${offset+1}–${offset+d.books.length} of ${d.total}`;
+}
+function next(){offset+=LIMIT;loadBooks()} function prev(){offset=Math.max(0,offset-LIMIT);loadBooks()}
+loadStats(); loadBooks();
+</script></body></html>
